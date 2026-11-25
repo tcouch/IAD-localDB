@@ -1,4 +1,10 @@
-// Utility function to get the correct base path for API calls
+// Data comes from the SQLite database (see src/db/). Images are not part of
+// this repo: they're served by the original IAD site (or VITE_IMAGE_BASE_URL),
+// which sends Access-Control-Allow-Origin: *. Image tags use
+// crossOrigin="anonymous" so the service worker can cache them as normal
+// (non-opaque) responses.
+
+// Base path the site is served under, without a trailing slash ("" or "/IAD").
 export const getApiBasePath = () => {
     const basePath = __BASE_PATH__
     if (basePath.endsWith('/')) {
@@ -7,33 +13,5 @@ export const getApiBasePath = () => {
     return basePath
 }
 
-// Helper function to make API calls with the correct base path
-export const apiCall = async (endpoint) => {
-    const basePath = getApiBasePath()
-    const url = `${basePath}${endpoint}`
-    const response = await fetch(url)
-    if (!response.ok) {
-        throw new Error(`API call failed: ${response.status} ${response.statusText}`)
-    }
-    return response.json()
-}
-
-// Helper function to get the correct image path
-export const getImagePath = (imagePath) => {
-    const basePath = getApiBasePath()
-    return `${basePath}${imagePath}`
-}
-
-// Predefined API endpoints
-export const API_ENDPOINTS = {
-    individual: {
-        academy: (id) => `/items/academies/${id}.json`,
-        person: (id) => `/items/people/${id}.json`,
-        work: (id) => `/items/works/${id}.json`
-    },
-    search: {
-        academies: '/search/academies.json',
-        people: '/search/people.json',
-        works: '/search/works.json'
-    }
-} 
+// getImagePath('/images/x.jpg') → 'https://tcouch.github.io/IAD/images/x.jpg'
+export const getImagePath = (imagePath) => `${__IMAGE_BASE_URL__}${imagePath}`

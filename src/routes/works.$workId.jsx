@@ -1,9 +1,10 @@
 import { Link, useParams } from '@tanstack/react-router'
 import { useQuery } from '@tanstack/react-query'
-import { apiCall, API_ENDPOINTS, getImagePath } from '../utils/api'
+import { getImagePath } from '../utils/api'
+import { getWork } from '../db/queries'
 
 async function fetchWork(workId) {
-  return apiCall(API_ENDPOINTS.individual.work(workId))
+  return getWork(workId)
 }
 
 // Helper function to render person links
@@ -106,6 +107,7 @@ function WorkImages({ work }) {
           <div key={index} className="space-y-2">
             <h3 className="text-lg font-semibold text-gray-900">{item.type}</h3>
             <img
+              crossOrigin="anonymous"
               src={getImagePath(`/images/${item.image.Value}`)}
               alt={`${item.type} of ${work.ShortTitle}`}
               className="w-full rounded-lg shadow-sm border border-gray-200"

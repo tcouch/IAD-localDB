@@ -1,9 +1,10 @@
 import { Link, useParams } from '@tanstack/react-router'
 import { useQuery } from '@tanstack/react-query'
-import { apiCall, API_ENDPOINTS, getImagePath } from '../utils/api'
+import { getImagePath } from '../utils/api'
+import { getPerson } from '../db/queries'
 
 async function fetchPerson(personId) {
-  return apiCall(API_ENDPOINTS.individual.person(personId))
+  return getPerson(personId)
 }
 
 export function PersonDetail() {
@@ -176,6 +177,7 @@ export function PersonDetail() {
             <div className="card">
               <h3 className="text-lg font-semibold text-gray-900 mb-4">Portrait</h3>
               <img
+                crossOrigin="anonymous"
                 src={getImagePath(`/images/${person.PersonPortraitImage.Value}`)}
                 alt={`Portrait of ${fullName}`}
                 className="w-full rounded-lg shadow-sm"
@@ -195,6 +197,7 @@ export function PersonDetail() {
             <div className="card">
               <h3 className="text-lg font-semibold text-gray-900 mb-4">Personal Emblem</h3>
               <img
+                crossOrigin="anonymous"
                 src={getImagePath(`/images/${person.PersonEmblemImage.Value}`)}
                 alt={`Emblem of ${fullName}`}
                 className="w-full rounded-lg shadow-sm"

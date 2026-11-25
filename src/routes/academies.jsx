@@ -9,48 +9,19 @@ import {
   getFilteredRowModel,
   useReactTable,
 } from '@tanstack/react-table'
-import Fuse from 'fuse.js'
-import { apiCall, API_ENDPOINTS } from '../utils/api'
+import { listAcademies } from '../db/queries'
+import { useListSearch } from '../hooks/useListSearch'
+import { SearchMeta } from '../components/SearchMeta'
 
 const columnHelper = createColumnHelper()
-
-async function fetchAcademySearchIndex() {
-  return apiCall(API_ENDPOINTS.search.academies)
-}
 
 export function Academies() {
   const [globalFilter, setGlobalFilter] = useState('')
   const [sorting, setSorting] = useState([])
 
-  const { data: searchIndex, isLoading: indexLoading } = useQuery({
-    queryKey: ['academies-search-index'],
-    queryFn: fetchAcademySearchIndex,
-  })
-
-  // Create Fuse instance with pre-built search index
-  const fuse = useMemo(() => {
-    if (!searchIndex) return null
-    return new Fuse(searchIndex, {
-      keys: ['searchText'],
-      threshold: 0.3,
-    })
-  }, [searchIndex])
-
-  // Get search results directly from index
-  const filteredData = useMemo(() => {
-    if (!searchIndex) return []
-    
-    if (!globalFilter.trim()) {
-      // If no search, return all academies
-      return searchIndex
-    }
-    
-    // Get search results from index
-    const searchResults = fuse.search(globalFilter)
-    return searchResults.map(result => result.item)
-  }, [searchIndex, globalFilter, fuse])
-
-  const isLoading = indexLoading
+  // SQLite FTS5 search (relevance-ranked), or all academies by name when empty
+  const { rows: filteredData, total, ms, correctedQuery, isLoading } =
+    useListSearch('academies', listAcademies, globalFilter)
 
   const columns = useMemo(
     () => [
@@ -148,7 +119,7 @@ export function Academies() {
         <div>
           <h1 className="text-3xl font-bold text-gray-900">Academies</h1>
           <p className="text-gray-600 mt-2">
-            Browse {searchIndex?.length.toLocaleString()} Italian academies
+            Browse {total?.toLocaleString()} Italian academies
           </p>
         </div>
       </div>
@@ -170,6 +141,12 @@ export function Academies() {
             />
           </div>
         </div>
+        <SearchMeta
+          count={filteredData.length}
+          ms={ms}
+          correctedQuery={correctedQuery}
+          searching={globalFilter.trim() !== ''}
+        />
       </div>
 
       {/* Table */}

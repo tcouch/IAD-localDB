@@ -1,27 +1,23 @@
 import { Link } from '@tanstack/react-router'
 import { useQuery } from '@tanstack/react-query'
-import { apiCall, API_ENDPOINTS } from '../utils/api'
+import { getCounts } from '../db/queries'
 
 async function fetchSearchIndices() {
-  const [academies, people, works] = await Promise.all([
-    apiCall(API_ENDPOINTS.search.academies),
-    apiCall(API_ENDPOINTS.search.people),
-    apiCall(API_ENDPOINTS.search.works)
-  ])
-  
+  const { academies, people, works } = await getCounts()
+
   return {
     academies: {
-      count: academies.length,
+      count: academies,
       name: 'Academies',
       description: 'Italian academies and their members'
     },
     people: {
-      count: people.length,
+      count: people,
       name: 'People',
       description: 'Members and associates of Italian academies'
     },
     works: {
-      count: works.length,
+      count: works,
       name: 'Works',
       description: 'Publications and works related to Italian academies'
     }

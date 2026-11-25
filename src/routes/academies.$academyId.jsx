@@ -1,10 +1,11 @@
 import { Link, useParams } from '@tanstack/react-router'
 import { useQuery } from '@tanstack/react-query'
 import { useState, useMemo, useCallback, useRef, useEffect } from 'react'
-import { apiCall, API_ENDPOINTS, getImagePath } from '../utils/api'
+import { getImagePath } from '../utils/api'
+import { getAcademy } from '../db/queries'
 
 async function fetchAcademy(academyId) {
-  return apiCall(API_ENDPOINTS.individual.academy(academyId))
+  return getAcademy(academyId)
 }
 
 // Helper function to render paginated members
@@ -35,6 +36,7 @@ function PaginatedMembers({ members }) {
         {person.PersonPortraitImage && (
           <div className="flex-shrink-0">
             <img
+              crossOrigin="anonymous"
               src={getImagePath(`/images/${person.PersonPortraitImage.Value}`)}
               alt={`Portrait of ${person.Name}`}
               className="w-12 h-12 rounded-full object-cover border border-gray-200"
@@ -48,6 +50,7 @@ function PaginatedMembers({ members }) {
         {person.PersonEmblemImage && (
           <div className="flex-shrink-0">
             <img
+              crossOrigin="anonymous"
               src={getImagePath(`/images/${person.PersonEmblemImage.Value}`)}
               alt={`Emblem of ${person.Name}`}
               className="w-12 h-12 rounded-lg object-cover border border-gray-200"
@@ -408,6 +411,7 @@ export function AcademyDetail() {
             <div className="card">
               <h3 className="text-lg font-semibold text-gray-900 mb-4">Emblem</h3>
               <img
+                crossOrigin="anonymous"
                 src={getImagePath(`/images/${academy.EmblemImage.Value}`)}
                 alt={`Emblem of ${academy.Name}`}
                 className="w-full rounded-lg shadow-sm"

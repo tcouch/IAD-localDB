@@ -32,23 +32,11 @@ jobs:
           node-version: 'lts/*'
           cache: 'npm'
           
-      - name: Setup Python
-        uses: actions/setup-python@v4
-        with:
-          python-version: '3.13'
-          
-      - name: Install Python dependencies
-        run: pip install xmltodict
-        
       - name: Install Node.js dependencies
         run: npm ci
-        
-      - name: Convert XML data to JSON
-        run: python xml-to-json.py
-        
-      - name: Build data collections
-        run: npm run build-data
-        
+
+      # The SQLite database (public/db/) is committed; rebuild it locally with
+      # `npm run build-db` when the source data in tcouch/IAD changes.
       - name: Build application
         env:
           # Dynamic base path for GitHub Pages

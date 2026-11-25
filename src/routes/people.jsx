@@ -9,70 +9,26 @@ import {
   getFilteredRowModel,
   useReactTable,
 } from '@tanstack/react-table'
-import Fuse from 'fuse.js'
-import { apiCall, API_ENDPOINTS } from '../utils/api'
+import { listPeople, getNationalities } from '../db/queries'
+import { useListSearch } from '../hooks/useListSearch'
+import { SearchMeta } from '../components/SearchMeta'
 
 const columnHelper = createColumnHelper()
-
-async function fetchPeopleSearchIndex() {
-  return apiCall(API_ENDPOINTS.search.people)
-}
 
 export function People() {
   const [globalFilter, setGlobalFilter] = useState('')
   const [nationalityFilter, setNationalityFilter] = useState('')
   const [sorting, setSorting] = useState([])
 
-  const { data: searchIndex, isLoading: indexLoading } = useQuery({
-    queryKey: ['people-search-index'],
-    queryFn: fetchPeopleSearchIndex,
+  // Nationality options for the filter dropdown
+  const { data: nationalities = [] } = useQuery({
+    queryKey: ['nationalities'],
+    queryFn: getNationalities,
   })
 
-  // Extract unique nationalities for filter dropdown
-  const nationalities = useMemo(() => {
-    if (!searchIndex) return []
-    
-    const nationalitySet = new Set()
-    searchIndex.forEach(person => {
-      if (person.nationality && person.nationality !== '-') {
-        nationalitySet.add(person.nationality)
-      }
-    })
-    
-    return Array.from(nationalitySet).sort()
-  }, [searchIndex])
-
-  // Create Fuse instance with pre-built search index
-  const fuse = useMemo(() => {
-    if (!searchIndex) return null
-    return new Fuse(searchIndex, {
-      keys: ['searchText'],
-      threshold: 0.3,
-    })
-  }, [searchIndex])
-
-  // Get search results directly from index
-  const filteredData = useMemo(() => {
-    if (!searchIndex) return []
-    
-    if (!globalFilter.trim()) {
-      // If no search, return all people
-      return searchIndex
-    }
-    
-    // Get search results from index
-    const searchResults = fuse.search(globalFilter)
-    return searchResults.map(result => result.item)
-  }, [searchIndex, globalFilter, fuse])
-
-  // Apply nationality filter to search results
-  const nationalityFilteredData = useMemo(() => {
-    if (!nationalityFilter) return filteredData
-    
-    return filteredData.filter(person => person.nationality === nationalityFilter)
-  }, [filteredData, nationalityFilter])
-
-  const isLoading = indexLoading
+  // SQLite FTS5 search plus nationality filter, both applied in one SQL query
+  const { rows: nationalityFilteredData, total, ms, correctedQuery, isLoading } =
+    useListSearch('people', listPeople, globalFilter, nationalityFilter)
 
   const columns = useMemo(
     () => [
@@ -154,7 +110,7 @@ export function People() {
         <div>
           <h1 className="text-3xl font-bold text-gray-900">People</h1>
           <p className="text-gray-600 mt-2">
-            Browse {searchIndex?.length.toLocaleString()} people from Italian academies
+            Browse {total?.toLocaleString()} people from Italian academies
           </p>
         </div>
       </div>
@@ -194,6 +150,12 @@ export function People() {
             </select>
           </div>
         </div>
+        <SearchMeta
+          count={nationalityFilteredData.length}
+          ms={ms}
+          correctedQuery={correctedQuery}
+          searching={globalFilter.trim() !== ''}
+        />
       </div>
 
       {/* Table */}

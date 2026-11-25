@@ -1,3 +1,7 @@
-xml-data/
+node_modules/
 dist/
 public/items/
+# Source data is fetched from tcouch/IAD at build time; only the built
+# public/db/*.db.gz + manifest.json are committed.
+.cache/
+data/

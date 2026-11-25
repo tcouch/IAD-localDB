@@ -1,167 +1,130 @@
-# Italian Academies Database
+# Italian Academies Database (SQLite WASM proof of concept)
 
-A static React application for exploring the rich history of Italian academies, their members, and works from the Renaissance and early modern periods.
-(proof of concept) 
+A static React application for exploring the history of Italian academies, their members, and works from the Renaissance and early modern periods.
 
-## Features
+This is a proof-of-concept fork of [tcouch/IAD](https://github.com/tcouch/IAD). The UI is the same, but the data layer is different:
 
-- **Browse Collections**: View lists of academies, people, and works with search and filtering
-- **Detailed Views**: Comprehensive detail pages for each item type
-- **Cross-References**: Navigate between related items (e.g., academy members, work authors)
-- **Image Support**: Display academy emblems, person portraits, and personal emblems
-- **Responsive Design**: Modern, mobile-friendly interface built with Tailwind CSS
-- **Fast Search**: Client-side fuzzy search using Fuse.js
-- **No Backend Required**: Fully static site that can be deployed anywhere
+| | Original IAD | This POC |
+|---|---|---|
+| Data | ~8.6k per-record JSON files + 3 Fuse.js index files | **One SQLite database** (`public/db/iad-<hash>.db.gz`) |
+| Search | Fuse.js fuzzy search over a `searchText` string | **SQLite FTS5**: word/prefix matching, accent-insensitive, BM25 relevance ranking, "did you mean" typo fallback |
+| Queries | Fetch JSON, filter in JS | SQL in a Web Worker via [SQLite WASM](https://sqlite.org/wasm) |
+| Offline | No | **Yes**: a service worker precaches the app and database; images are cached as they're viewed |
 
-## Technology Stack
-
-- **React 18** - UI framework
-- **Tanstack Router** - Client-side routing
-- **Tanstack Table** - Data tables with sorting and filtering
-- **Tanstack Query** - Data fetching and caching
-- **Fuse.js** - Fuzzy search functionality
-- **Tailwind CSS** - Styling and responsive design
-- **Vite** - Build tool and development server
-
-## Project Structure
+## How it works
 
 ```
-├── data/                    # Source JSON files from XML conversion
-│   ├── ItacAcademyItems/   # Individual academy JSON files
-│   ├── ItacPersonItems/    # Individual person JSON files
-│   └── ItacWorkItems/      # Individual work JSON files
-├── public/                 # Built data files and static assets
-│   ├── collections/        # Merged collections with pagination
-│   ├── items/             # Individual item lookup maps
-│   └── images/            # Image files (to be provided)
-├── scripts/
-│   └── build-data.js      # Data processing script
-├── src/
-│   ├── routes/            # React components for each route
-│   ├── main.jsx          # Application entry point
-│   ├── router.js         # Tanstack Router configuration
-│   └── index.css         # Global styles
-├── xml-to-json.py        # XML to JSON conversion script
-└── package.json          # Dependencies and scripts
+tcouch/IAD data/*.json ──npm run build-db──▶ public/db/iad-<sha8>.db.gz + manifest.json (committed)
+                                         │
+browser:  src/db/client.js ──postMessage──▶ src/db/worker.js
+          (React, TanStack Query)            ├─ fetch manifest + DB (via service worker cache)
+                                             ├─ gunzip if needed, sqlite3_deserialize → in-memory DB
+                                             └─ run SQL / FTS5 search (src/db/search.js)
 ```
 
-## Setup Instructions
+- **Build** (`scripts/build-db.js`):
+  - Fetches only the `data/` folder of [tcouch/IAD](https://github.com/tcouch/IAD) (sparse, shallow git checkout into `.cache/`). The raw data is not kept in this repo; the built `.db.gz` and `manifest.json` are committed instead.
+  - Loads and enriches records with the original logic, moved unchanged into `scripts/lib/load-items.js`.
+  - Writes one table per type: list columns plus a `data` column holding the full record JSON, so detail pages get exactly what the old `items/*.json` files contained.
+  - Adds contentless FTS5 indexes (`unicode61 remove_diacritics 2`) and `fts5vocab` term lists for the typo fallback.
+  - The output is gzipped and named by content hash. The build has no timestamps, so unchanged data rebuilds to identical bytes, and a deploy without data changes doesn't make clients re-download.
+- **Client**:
+  - The DB is opened in memory, so no OPFS and no COOP/COEP headers are needed (GitHub Pages can't send them).
+  - The worker accepts the `.gz` whether the host decompresses it (`Content-Encoding: gzip`) or serves it raw, as GitHub Pages does.
+- **Search** (`src/db/search.js`):
+  - Each word becomes a prefix term and all words must match. Columns are weighted with `bm25()`.
+  - If a search returns nothing, each unknown word is replaced by the closest indexed term. The edit distance counts adjacent swaps as one edit, and whole-word matches beat prefix matches. The search then re-runs, and the UI shows "Showing results for …".
+- **Service worker** (`vite-plugin-pwa`, `vite.config.js`):
+  - Precaches the app shell, `sqlite3.wasm` and the DB.
+  - Serves `index.html` for navigations, so deep links work offline.
+  - Uses a `CacheFirst` runtime cache for images (~650 MB in total, so they're never downloaded up front). Images load from the original site in CORS mode (`crossOrigin="anonymous"`), so they're cached as normal responses rather than opaque ones, which Chrome pads to ~7 MB each in its storage quota.
+  - When a new version is deployed, the header shows **Update available: reload**; nothing changes under the user mid-session.
 
-### Prerequisites
+### Original vs SQLite
 
-- Node.js 18+ 
-- Python 3.7+ (for XML conversion)
+Measured on this dataset (587 academies, 7,099 people, 911 works). Search times are per query in Node 24, with the same engine code the browser runs. In the browser, add about 1–2 ms for the worker round trip.
 
-### Installation
+| | Original (JSON + Fuse.js) | SQLite WASM |
+|---|---|---|
+| Download before first list page | 3 indexes: 1.99 MB raw / **312 KB gzip** | DB 11.7 MB raw / **1.71 MB gzip** + `sqlite3.wasm` **398 KB gzip** |
+| Detail page | 1 extra request (1–11 KB gzip) | None: already in the DB |
+| Setup per list page | Fuse index build 3–6 ms | None (DB opened once, ~150 ms) |
+| Search: `ranuzzi` / `nicolo` / `count` (people) | 10.1 / 8.8 / 7.5 ms | 0.4 / 0.6 / 1.6 ms |
+| Search: `tasso torquato` (people) | 19.5 ms, 2 hits | 0.1 ms, 1 hit |
+| Search: `poetry bologna` (works) | 0 hits | 23 hits |
+| Search: `bologna` (academies) | 27 hits (Fuse ranks matches late in the text as too distant) | 62 hits |
+| Typos: `Ranuzi`, `Gelaty`, `poetyr` | Found / found / **0 hits** | Corrected to ranuzzi / gelati / poetry |
+| Works offline | No | Yes |
 
-1. **Clone the repository**
-   ```bash
-   git clone <repository-url>
-   cd italian-academies-database
-   ```
+**Summary:** SQLite downloads more data on the first visit, about 2.1 MB in total. It's then cached by the service worker, and in exchange search is 5–100× faster on the larger collections, multi-word queries work, and the whole site works offline. Fuse.js is still a good fit for small lists where loose fuzzy matching matters more than precision.
 
-2. **Install dependencies**
-   ```bash
-   npm install
-   ```
+## Setup
 
-3. **Convert XML data to JSON** (if not already done)
-   ```bash
-   python xml-to-json.py
-   ```
-
-4. **Build the data collections**
-   ```bash
-   npm run build-data
-   ```
-
-5. **Start the development server**
-   ```bash
-   npm run dev
-   ```
-
-6. **Open your browser**
-   Navigate to `http://localhost:3000`
-
-### Building for Production
+Prerequisites: Node.js 18+ (24 recommended) and git.
 
 ```bash
-npm run build
+npm install
+npm run dev          # http://localhost:3000 (uses the committed public/db/)
 ```
 
-The built files will be in the `dist/` directory, ready for deployment to any static hosting service.
+### Rebuilding the database
 
-## Data Processing
+The raw data isn't kept in this repo. `build-db` fetches only the `data/` folder from [tcouch/IAD](https://github.com/tcouch/IAD), using a sparse, shallow git checkout in `.cache/iad-source`; that's about 6 MB, and the images are skipped. Run it when the upstream data changes, then commit `public/db/`:
 
-The application uses a two-step data processing approach:
+```bash
+npm run build-db                             # tcouch/IAD @ main (≈7 s)
+IAD_REF=<branch|tag|sha> npm run build-db    # a specific upstream version
+IAD_DATA_DIR=../IAD/data npm run build-db    # a local data/ folder instead
+IAD_REPO=<git url> npm run build-db          # a fork
+```
 
-1. **XML to JSON Conversion** (`xml-to-json.py`): Converts individual XML files to JSON format
-2. **Collection Building** (`scripts/build-data.js`): Merges individual JSON files into optimized collections with:
-   - Pagination support
-   - Search indexes
-   - Cross-reference maps
-   - Individual item lookup tables
+The output prints the upstream commit it was built from; include it in your commit message. Unchanged data rebuilds to the same file and hash, so there's nothing to commit and visitors don't re-download.
 
-## Image Support
+The service worker isn't active under `npm run dev`. To try caching, offline use and the update prompt:
 
-The application expects image files to be placed in `public/images/` with the following naming convention:
-- Academy emblems: `{RecordId}_{ImageId}_{version}.jpg`
-- Person portraits: `{RecordId}_{ImageId}_{version}.jpg`
-- Person emblems: `{RecordId}_{ImageId}_{version}.jpg`
+```bash
+VITE_BASE_PATH=/IAD/ npm run build
+VITE_BASE_PATH=/IAD/ npm run preview   # http://localhost:4173/IAD/
+```
+
+Then in DevTools:
+- **Application → Service workers / Cache storage** shows the precache and `iad-images`.
+- **Network → Offline**, then reload any page and search: everything should still work.
+
+## Project structure
+
+```
+├── public/
+│   └── db/                   # Built by npm run build-db, committed: iad-<sha8>.db.gz + manifest.json
+├── scripts/
+│   ├── build-db.js           # Builds the SQLite database
+│   └── lib/
+│       ├── fetch-data.js     # Sparse-fetches data/ from tcouch/IAD
+│       └── load-items.js     # Record loading/normalising/enrichment (from the original build-data.js)
+├── src/
+│   ├── db/
+│   │   ├── worker.js         # Web Worker: downloads + opens the DB, runs queries
+│   │   ├── search.js         # FTS5 query building, ranking, typo fallback
+│   │   ├── client.js         # Main-thread RPC + load-status store
+│   │   └── queries.js        # App data API used by the routes
+│   ├── components/           # DbStatus (header pill), SearchMeta
+│   ├── hooks/useListSearch.js
+│   ├── routes/               # Pages (unchanged apart from data fetching)
+│   └── main.jsx
+└── vite.config.js            # Includes service worker (vite-plugin-pwa) config
+```
 
 ## Routes
 
-- `/` - Home page with collection overview
-- `/academies` - List of all academies
-- `/academies/{id}` - Academy detail page
-- `/people` - List of all people
-- `/people/{id}` - Person detail page
-- `/works` - List of all works
-- `/works/{id}` - Work detail page
-
-## Development
-
-### Adding New Routes
-
-1. Create a new component in `src/routes/`
-2. Add the route to `src/routes.js`
-3. The router will automatically pick up the new route
-
-### Styling
-
-The application uses Tailwind CSS with custom components defined in `src/index.css`. The design system includes:
-- Primary color palette
-- Card components
-- Button variants
-- Form inputs
-- Responsive grid layouts
-
-### Data Fetching
-
-All data fetching is handled by Tanstack Query, which provides:
-- Automatic caching
-- Background refetching
-- Loading states
-- Error handling
+- `/`: home page with collection counts
+- `/academies`, `/academies/{id}`
+- `/people`, `/people/{id}`
+- `/works`, `/works/{id}`
 
 ## Deployment
 
-The application is designed to be deployed as a static site. Simply run `npm run build` and deploy the contents of the `dist/` directory to any static hosting service such as:
+`.github/workflows/deploy.yml` uses the committed database (it doesn't fetch or rebuild data), builds with `VITE_BASE_PATH=/<repo-name>/` and deploys `dist/` to GitHub Pages. The existing `404.html` redirect still handles first-visit deep links. Once the service worker is installed, it serves deep links itself.
 
-- Netlify
-- Vercel
-- GitHub Pages
-- AWS S3
-- Any web server
+## Image support
 
-## Contributing
-
-1. Fork the repository
-2. Create a feature branch
-3. Make your changes
-4. Add tests if applicable
-5. Submit a pull request
-
-## License
-
-[Add your license information here] 
+Images aren't kept in this repo. They're loaded from the original IAD site (`https://tcouch.github.io/IAD/images/{RecordId}_{ImageId}_{version}.jpg`), which sends `Access-Control-Allow-Origin: *`. To use another host, set `VITE_IMAGE_BASE_URL` at build time, e.g. `VITE_IMAGE_BASE_URL=https://example.org/IAD npm run build`. The host must allow CORS, or the images won't display.

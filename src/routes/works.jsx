@@ -9,48 +9,19 @@ import {
   getFilteredRowModel,
   useReactTable,
 } from '@tanstack/react-table'
-import Fuse from 'fuse.js'
-import { apiCall, API_ENDPOINTS } from '../utils/api'
+import { listWorks } from '../db/queries'
+import { useListSearch } from '../hooks/useListSearch'
+import { SearchMeta } from '../components/SearchMeta'
 
 const columnHelper = createColumnHelper()
-
-async function fetchWorksSearchIndex() {
-  return apiCall(API_ENDPOINTS.search.works)
-}
 
 export function Works() {
   const [globalFilter, setGlobalFilter] = useState('')
   const [sorting, setSorting] = useState([])
 
-  const { data: searchIndex, isLoading: indexLoading } = useQuery({
-    queryKey: ['works-search-index'],
-    queryFn: fetchWorksSearchIndex,
-  })
-
-  // Create Fuse instance with pre-built search index
-  const fuse = useMemo(() => {
-    if (!searchIndex) return null
-    return new Fuse(searchIndex, {
-      keys: ['searchText'],
-      threshold: 0.3,
-    })
-  }, [searchIndex])
-
-  // Get search results directly from index
-  const filteredData = useMemo(() => {
-    if (!searchIndex) return []
-    
-    if (!globalFilter.trim()) {
-      // If no search, return all works
-      return searchIndex
-    }
-    
-    // Get search results from index
-    const searchResults = fuse.search(globalFilter)
-    return searchResults.map(result => result.item)
-  }, [searchIndex, globalFilter, fuse])
-
-  const isLoading = indexLoading
+  // SQLite FTS5 search (relevance-ranked), or all works by title when empty
+  const { rows: filteredData, total, ms, correctedQuery, isLoading } =
+    useListSearch('works', listWorks, globalFilter)
 
   const columns = useMemo(
     () => [
@@ -140,7 +111,7 @@ export function Works() {
         <div>
           <h1 className="text-3xl font-bold text-gray-900">Works</h1>
           <p className="text-gray-600 mt-2">
-            Browse {searchIndex?.length.toLocaleString()} works from Italian academies
+            Browse {total?.toLocaleString()} works from Italian academies
           </p>
         </div>
       </div>
@@ -162,6 +133,12 @@ export function Works() {
             />
           </div>
         </div>
+        <SearchMeta
+          count={filteredData.length}
+          ms={ms}
+          correctedQuery={correctedQuery}
+          searching={globalFilter.trim() !== ''}
+        />
       </div>
 
       {/* Table */}
