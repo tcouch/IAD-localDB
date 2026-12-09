@@ -2,9 +2,11 @@
 //
 // On start it fetches public/db/manifest.json, downloads the (gzipped)
 // database it points to, and deserialises it into an in-memory SQLite DB.
-// No OPFS is used, so the site needs no COOP/COEP headers (which GitHub
-// Pages can't send). Repeat visits are fast because the service worker
-// serves both files from its precache.
+// The DB is small and read-only, so it's kept in memory rather than OPFS:
+// no copy to version and clean up, no cross-tab locking (opfs-sahpool), and
+// no COOP/COEP headers (the opfs VFS needs them; GitHub Pages can't send
+// them). Repeat visits are fast because the service worker serves both
+// files from its precache.
 import sqlite3InitModule from '@sqlite.org/sqlite-wasm';
 import { runSearch } from './search.js';
 

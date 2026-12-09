@@ -22,7 +22,8 @@ export default defineConfig({
         // so every page and search works offline after the first visit.
         globPatterns: ['**/*.{js,css,html,wasm,svg}', 'db/*.{gz,json}'],
         // sqlite3-worker1 / opfs-async-proxy are emitted by the package but unused
-        // here (no OPFS without COOP/COEP headers), so don't precache them.
+        // here (we run our own worker and keep the DB in memory, not OPFS), so
+        // don't precache them.
         globIgnores: ['images/**', 'assets/sqlite3-worker1-*.js', 'assets/sqlite3-opfs-async-proxy-*.js'],
         maximumFileSizeToCacheInBytes: 10 * 1024 * 1024,
         // Hashed filenames are already unique per version, so fetch them

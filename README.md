@@ -29,7 +29,7 @@ browser:  src/db/client.js ──postMessage──▶ src/db/worker.js
   - Adds contentless FTS5 indexes (`unicode61 remove_diacritics 2`) and `fts5vocab` term lists for the typo fallback.
   - The output is gzipped and named by content hash. The build has no timestamps, so unchanged data rebuilds to identical bytes, and a deploy without data changes doesn't make clients re-download.
 - **Client**:
-  - The DB is opened in memory, so no OPFS and no COOP/COEP headers are needed (GitHub Pages can't send them).
+  - The DB is opened in memory (`sqlite3_deserialize`), not stored in OPFS. It's small (12 MB) and read-only, and the service worker already caches it for offline use, so a persistent OPFS copy would only save the ~150 ms load per page while adding version/update handling and, with the `opfs-sahpool` VFS, one-tab-at-a-time locking. It also needs no COOP/COEP headers, which GitHub Pages can't send and the `opfs` VFS would require. OPFS becomes worthwhile for databases too large to hold in memory, or for user-writable data.
   - The worker accepts the `.gz` whether the host decompresses it (`Content-Encoding: gzip`) or serves it raw, as GitHub Pages does.
 - **Search** (`src/db/search.js`):
   - Each word becomes a prefix term and all words must match. Columns are weighted with `bm25()`.
