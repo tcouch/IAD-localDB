@@ -1,6 +1,7 @@
 import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
 import { VitePWA } from 'vite-plugin-pwa'
+import { ICON_BG } from './pwa-assets.config.js'
 
 const base = process.env.VITE_BASE_PATH || '/'
 // Images stay in the original IAD repo and are loaded from its Pages site.
@@ -16,11 +17,25 @@ export default defineConfig({
       // rather than swapping versions under the user.
       registerType: 'prompt',
       injectRegister: false, // registered via the useRegisterSW hook
-      manifest: false, // service worker only; not an installable PWA
+      // Icons (pwa-*.png, maskable, apple-touch, favicon.ico) are generated
+      // from public/icon.svg (see pwa-assets.config.js); their <link> tags are
+      // injected into index.html and they're added to the manifest.
+      pwaAssets: { config: true, overrideManifestIcons: true },
+      // start_url and scope default to the Vite base, so the same build works
+      // at /, /IAD/ or /<repo>/.
+      manifest: {
+        name: 'Italian Academies Database',
+        short_name: 'IAD',
+        description: 'Italian academies of the Renaissance and early modern period, their members and works. Works offline.',
+        lang: 'en',
+        display: 'standalone',
+        theme_color: '#ffffff', // matches the white header bar
+        background_color: ICON_BG, // splash screen behind the icon
+      },
       workbox: {
         // App shell, the SQLite WASM binary and the database are precached,
         // so every page and search works offline after the first visit.
-        globPatterns: ['**/*.{js,css,html,wasm,svg}', 'db/*.{gz,json}'],
+        globPatterns: ['**/*.{js,css,html,wasm,svg,png,ico,webmanifest}', 'db/*.{gz,json}'],
         // sqlite3-worker1 / opfs-async-proxy are emitted by the package but unused
         // here (we run our own worker and keep the DB in memory, not OPFS), so
         // don't precache them.

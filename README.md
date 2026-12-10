@@ -39,6 +39,7 @@ browser:  src/db/client.js ──postMessage──▶ src/db/worker.js
   - Serves `index.html` for navigations, so deep links work offline.
   - Uses a `CacheFirst` runtime cache for images (~650 MB in total, so they're never downloaded up front). Images load from the original site in CORS mode (`crossOrigin="anonymous"`), so they're cached as normal responses rather than opaque ones, which Chrome pads to ~7 MB each in its storage quota.
   - When a new version is deployed, the header shows **Update available: reload**; nothing changes under the user mid-session.
+- **Installable app**: a web app manifest (name, `display: standalone`, icons) lets Android/desktop Chrome and Edge offer **Install app**, and iOS "Add to Home Screen" uses the Apple touch icon. `start_url` and `scope` follow `VITE_BASE_PATH`. The icon set (192/512 px, maskable, Apple touch, favicon) is generated at build time from `public/icon.svg` by `@vite-pwa/assets-generator` (`pwa-assets.config.js`); edit the SVG and rebuild to change it.
 
 ### Original vs SQLite
 
@@ -95,7 +96,8 @@ Then in DevTools:
 
 ```
 ├── public/
-│   └── db/                   # Built by npm run build-db, committed: iad-<sha8>.db.gz + manifest.json
+│   ├── db/                   # Built by npm run build-db, committed: iad-<sha8>.db.gz + manifest.json
+│   └── icon.svg              # App icon (laurel wreath and book); PNG icons are generated from it
 ├── scripts/
 │   ├── build-db.js           # Builds the SQLite database
 │   └── lib/
@@ -111,7 +113,8 @@ Then in DevTools:
 │   ├── hooks/useListSearch.js
 │   ├── routes/               # Pages (unchanged apart from data fetching)
 │   └── main.jsx
-└── vite.config.js            # Includes service worker (vite-plugin-pwa) config
+├── pwa-assets.config.js      # Icon sizes/padding generated from public/icon.svg
+└── vite.config.js            # Service worker and web app manifest (vite-plugin-pwa) config
 ```
 
 ## Routes
